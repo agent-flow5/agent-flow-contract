@@ -1,0 +1,83 @@
+import { ethers } from "hardhat";
+import * as fs from "fs";
+import * as path from "path";
+
+async function main() {
+  // 获取命令行参数
+  const oldBackendWallet = process.argv[2];
+
+  if (!oldBackendWallet) {
+    console.error("❌ 错误: 请提供要撤销的后端钱包地址");
+    console.log("\n使用方式:");
+    console.log("npx hardhat run scripts/roles/revoke-system-role.ts --network <network> <backend-address>");
+    console.log("\n示例:");
+    console.log("npx hardhat run scripts/roles/revoke-system-role.ts --network sepolia 0x1234...");
+    process.exit(1);
+  }
+
+  // 验证地址格式
+  if (!ethers.isAddress(oldBackendWallet)) {
+    console.error("❌ 错误: 无效的以太坊地址");
+    process.exit(1);
+  }
+
+  console.log("\n🔑 撤销 SYSTEM_ROLE\n");
+
+  const [admin] = await ethers.getSigners();
+  console.log("操作账户:", admin.address);
+
+  // 读取部署信息
+  const deploymentsPath = path.join(__dirname, "../..", "deployments.json");
+  if (!fs.existsSync(deploymentsPath)) {
+    console.error("❌ 错误: 找不到 deployments.json");
+    process.exit(1);
+  }
+
+  const deployments = JSON.parse(fs.readFileSync(deploymentsPath, "utf8"));
+  const treasuryAddress = deployments.contracts.treasury.address;
+
+  console.log("Treasury 地址:", treasuryAddress);
+  console.log("撤销钱包:", oldBackendWallet);
+
+  // 连接到 Treasury 合约
+  const treasury = await ethers.getContractAt("PlatformTreasury", treasuryAddress);
+
+  // 验证操作者是否有管理员权限
+  const DEFAULT_ADMIN_ROLE = await treasury.DEFAULT_ADMIN_ROLE();
+  const hasAdminRole = await treasury.hasRole(DEFAULT_ADMIN_ROLE, admin.address);
+
+  if (!hasAdminRole) {
+    console.error("❌ 错误: 当前账户没有 DEFAULT_ADMIN_ROLE");
+    process.exit(1);
+  }
+
+  // 检查地址是否有角色
+  const SYSTEM_ROLE = await treasury.SYSTEM_ROLE();
+  const hasRole = await treasury.hasRole(SYSTEM_ROLE, oldBackendWallet);
+
+  if (!hasRole) {
+    console.log("⚠️  该地址没有 SYSTEM_ROLE");
+    process.exit(0);
+  }
+
+  // 撤销角色
+  console.log("\n📝 正在撤销 SYSTEM_ROLE...");
+  const tx = await treasury.revokeRole(SYSTEM_ROLE, oldBackendWallet);
+  console.log("交易哈希:", tx.hash);
+
+  await tx.wait();
+  console.log("✅ SYSTEM_ROLE 撤销成功!");
+
+  // 验证
+  const verified = await treasury.hasRole(SYSTEM_ROLE, oldBackendWallet);
+  console.log("\n🔍 验证结果:", verified ? "❌ 仍有角色" : "✅ 已撤销");
+
+  console.log("\n✨ 完成！\n");
+}
+
+main()
+  .then(() => process.exit(0))
+  .catch((error) => {
+    console.error("\n❌ 操作失败:", error);
+    process.exit(1);
+  });
