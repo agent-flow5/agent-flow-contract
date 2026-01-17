@@ -3,15 +3,15 @@ import * as fs from "fs";
 import * as path from "path";
 
 async function main() {
-  // 获取命令行参数
-  const oldBackendWallet = process.argv[2];
+  // 获取地址：优先使用环境变量，其次尝试命令行参数
+  const oldBackendWallet = process.env.ADDRESS || process.env.WALLET || process.argv.find(arg => arg.startsWith("0x"));
 
   if (!oldBackendWallet) {
     console.error("❌ 错误: 请提供要撤销的后端钱包地址");
     console.log("\n使用方式:");
-    console.log("npx hardhat run scripts/roles/revoke-system-role.ts --network <network> <backend-address>");
+    console.log("ADDRESS=0x地址 npx hardhat run scripts/roles/revoke-system-role.ts --network sepolia");
     console.log("\n示例:");
-    console.log("npx hardhat run scripts/roles/revoke-system-role.ts --network sepolia 0x1234...");
+    console.log("ADDRESS=0x1234... npx hardhat run scripts/roles/revoke-system-role.ts --network sepolia");
     process.exit(1);
   }
 
